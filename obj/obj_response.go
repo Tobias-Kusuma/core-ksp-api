@@ -49,6 +49,17 @@ type ResDataRekening struct {
 	NMPRODUK *string `json:"nmproduk" gorm:"column:nmproduk"`
 	JNSPRD   *string `json:"jnsprd" gorm:"column:jnsprd"`
 	JNSTIPE  *string `json:"jnstipe" gorm:"column:jnstipe"`
+
+	// khusus simpanan berjangka (tabel DEPOSITO)
+	NO_BILYET    string   `json:"no_bilyet,omitempty" gorm:"column:no_bilyet"`
+	JK_WAKTU     *int     `json:"jk_waktu,omitempty" gorm:"column:jk_waktu"` // tenor dalam bulan
+	BUNGA        *float64 `json:"bunga,omitempty" gorm:"column:bunga"`       // baserate
+	PROSEN_PAJAK *float64 `json:"prosen_pajak,omitempty" gorm:"column:prosen_pajak"`
+	TGL_MULAI    string   `json:"tgl_mulai,omitempty" gorm:"column:tgl_mulai"`
+	JTH_TEMPO    string   `json:"jth_tempo,omitempty" gorm:"column:jth_tempo"`
+	ROLLOVER_KET string   `json:"rollover_ket,omitempty" gorm:"column:rollover_ket"`
+	NOREK_POKOK  string   `json:"norek_pokok,omitempty" gorm:"column:norek_pokok"` // rekening pencairan pokok
+	NOREK_BUNGA  string   `json:"norek_bunga,omitempty" gorm:"column:norek_bunga"` // rekening pencairan bunga
 }
 
 type ResItemDaftarRekening struct {
@@ -74,6 +85,14 @@ type ResItemDaftarRekening struct {
 	STATUS              string  `json:"status" gorm:"column:status"`
 	STATUS_KET          string  `json:"status_ket"`
 	ICON                string  `json:"icon"`
+
+	// khusus simpanan berjangka (tabel DEPOSITO)
+	NO_BILYET    string   `json:"no_bilyet,omitempty" gorm:"column:no_bilyet"`
+	JK_WAKTU     *int     `json:"jk_waktu,omitempty" gorm:"column:jk_waktu"` // tenor dalam bulan
+	BUNGA        *float64 `json:"bunga,omitempty" gorm:"column:bunga"`       // baserate
+	TGL_MULAI    string   `json:"tgl_mulai,omitempty" gorm:"column:tgl_mulai"`
+	JTH_TEMPO    string   `json:"jth_tempo,omitempty" gorm:"column:jth_tempo"`
+	ROLLOVER_KET string   `json:"rollover_ket,omitempty" gorm:"column:rollover_ket"`
 }
 
 type ResDaftarRekening struct {

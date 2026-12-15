@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/Tobias-Kusuma/core-ksp-api/helper"
 	"github.com/Tobias-Kusuma/core-ksp-api/obj"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func GetProdukSimpanan() gin.HandlerFunc {
@@ -693,6 +695,50 @@ func GetDaftarRekening() gin.HandlerFunc {
 			return
 		}
 
+		// simpanan berjangka (SIMBA) disimpan di tabel DEPOSITO, bukan SHDBLC
+		queryDeposito := AppTx.Main.Debug().Table("DEPOSITO").
+			Select(`
+				rtrim(DEPOSITO.kdcab) as kdcab,
+				rtrim(DEPOSITO.no_rekening) as noac,
+				rtrim(DEPOSITO.no_debitur) as cno,
+				rtrim(DEPOSITO.aliasnm1) as aliasnm,
+				isnull(rtrim(DEPOSITO.tipe_dep), '') as jenis,
+				isnull(rtrim(TABEL_DEP.nama), '') as nmproduk,
+				'Deposito' as jnsprd,
+				'3' as jnstipe,
+				isnull(DEPOSITO.Nominal, 0) as sldawal,
+				isnull(DEPOSITO.Nominal, 0) as sldakhir,
+				case
+					when rtrim(DEPOSITO.stsdep) = 'OK' and rtrim(DEPOSITO.status) = '1' then '1'
+					else '0'
+				end as status,
+				isnull(rtrim(DEPOSITO.no_bilyet), '') as no_bilyet,
+				cast(DEPOSITO.jk_waktu as int) as jk_waktu,
+				cast(DEPOSITO.baserate as float) as bunga,
+				isnull(convert(varchar(10), DEPOSITO.tgl_awal2, 120), '') as tgl_mulai,
+				isnull(convert(varchar(10), DEPOSITO.jth_tempo, 120), '') as jth_tempo,
+				case rtrim(DEPOSITO.rollover)
+					when '1' then 'Non-ARO'
+					when '2' then 'ARO'
+					when '3' then 'ARO Pokok + Bunga'
+					else ''
+				end as rollover_ket
+			`).
+			Joins("LEFT JOIN TABEL_DEP ON DEPOSITO.tipe_dep = TABEL_DEP.kode").
+			Where("DEPOSITO.no_debitur = ?", Cno)
+
+		if Kdcab != "" {
+			queryDeposito = queryDeposito.Where("DEPOSITO.kdcab = ?", Kdcab)
+		}
+
+		depositoItems := make([]obj.ResItemDaftarRekening, 0)
+		if err := queryDeposito.Order("DEPOSITO.no_rekening ASC").Scan(&depositoItems).Error; err != nil {
+			log.Printf("ERROR: Gagal mengambil daftar simpanan berjangka: %s", err.Error())
+			helper.RespondMaskedError(c, false, err)
+			return
+		}
+		rawItems = append(rawItems, depositoItems...)
+
 		var totalSimpanan float64
 		daftarRekening := make([]obj.ResItemDaftarRekening, 0, len(rawItems))
 
@@ -825,11 +871,62 @@ func GetDataRekening() gin.HandlerFunc {
 		}
 
 		var resRekening obj.ResDataRekening
-		if err := AppTx.Main.Debug().Table("SHDBLC").
+		err = AppTx.Main.Debug().Table("SHDBLC").
 			Select("SHDBLC.*, rtrim(RET500.nmproduk) as nmproduk, rtrim(RET500.jnsprd) as jnsprd, rtrim(RET500.jnstipe) as jnstipe").
 			Joins("LEFT JOIN RET500 ON SHDBLC.jenis = RET500.jenis").
 			Where("SHDBLC.kdcab = ? and SHDBLC.noac = ? and SHDBLC.cno = ?", Kdcab, Noac, DataCust.CNO).
-			First(&resRekening).Error; err != nil {
+			First(&resRekening).Error
+
+		// simpanan berjangka (SIMBA) disimpan di tabel DEPOSITO, bukan SHDBLC
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			resRekening = obj.ResDataRekening{}
+			err = AppTx.Main.Debug().Table("DEPOSITO").
+				Select(`
+					rtrim(DEPOSITO.kdcab) as kdcab,
+					rtrim(DEPOSITO.no_rekening) as noac,
+					rtrim(DEPOSITO.no_debitur) as cno,
+					rtrim(DEPOSITO.aliasnm1) as aliasnm,
+					rtrim(DEPOSITO.tipe_dep) as jenis,
+					rtrim(DEPOSITO.blokir) as blokir,
+					DEPOSITO.tglhold as tglhold,
+					DEPOSITO.tempohold as tempohold,
+					isnull(DEPOSITO.Nominal, 0) as sldawal,
+					isnull(DEPOSITO.Nominal, 0) as sldakhir,
+					cast(0 as float) as sldpakai,
+					DEPOSITO.tgl_awal2 as Tglawal,
+					DEPOSITO.jth_tempo as Jttempo,
+					DEPOSITO.Tglcair as tgltutup,
+					DEPOSITO.jk_waktu as jkwkt,
+					DEPOSITO.penalty as nlpinalty,
+					rtrim(DEPOSITO.kodeao) as KodeAO,
+					case
+						when rtrim(DEPOSITO.stsdep) = 'OK' and rtrim(DEPOSITO.status) = '1' then '1'
+						else '0'
+					end as Status,
+					rtrim(TABEL_DEP.nama) as nmproduk,
+					'Deposito' as jnsprd,
+					'3' as jnstipe,
+					isnull(rtrim(DEPOSITO.no_bilyet), '') as no_bilyet,
+					cast(DEPOSITO.jk_waktu as int) as jk_waktu,
+					cast(DEPOSITO.baserate as float) as bunga,
+					cast(DEPOSITO.prosen_pajak as float) as prosen_pajak,
+					isnull(convert(varchar(10), DEPOSITO.tgl_awal2, 120), '') as tgl_mulai,
+					isnull(convert(varchar(10), DEPOSITO.jth_tempo, 120), '') as jth_tempo,
+					case rtrim(DEPOSITO.rollover)
+						when '1' then 'Non-ARO'
+						when '2' then 'ARO'
+						when '3' then 'ARO Pokok + Bunga'
+						else ''
+					end as rollover_ket,
+					isnull(rtrim(DEPOSITO.norekpok), '') as norek_pokok,
+					isnull(rtrim(DEPOSITO.norekbng), '') as norek_bunga
+				`).
+				Joins("LEFT JOIN TABEL_DEP ON DEPOSITO.tipe_dep = TABEL_DEP.kode").
+				Where("DEPOSITO.kdcab = ? and DEPOSITO.no_rekening = ? and DEPOSITO.no_debitur = ?", Kdcab, Noac, DataCust.CNO).
+				Take(&resRekening).Error
+		}
+
+		if err != nil {
 			log.Printf("ERROR: Data rekening tidak ditemukan: %s", err.Error())
 			helper.RespondMaskedError(c, true, fmt.Errorf("Data rekening tidak ditemukan"))
 			return
